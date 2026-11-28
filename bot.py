@@ -19,12 +19,12 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 TOKEN = os.environ["IG_TOKEN"].strip()
-VERSION = os.environ.get("IG_API_VERSION", "v23.0")
+VERSION = os.environ.get("IG_API_VERSION") or "v23.0"
 # Instagram Login tokens start with "IG"; Facebook Page tokens (Page route) start with "EA".
 PAGE_ROUTE = not TOKEN.startswith("IG")
 API = ("https://graph.facebook.com/" if PAGE_ROUTE else "https://graph.instagram.com/") + VERSION
 GUIDE_URL = os.environ.get("GUIDE_URL", "").strip() or "https://mylife.coach/deep-sleep-guide"
-KEYWORDS = [k.strip().lower() for k in os.environ.get("KEYWORDS", "SLEEP").split(",") if k.strip()]
+KEYWORDS = [k.strip().lower() for k in (os.environ.get("KEYWORDS") or "SLEEP").split(",") if k.strip()]
 DM_TEXT = os.environ.get("DM_TEXT", "").strip() or (
     "Hi, so lovely that you're here! 🌙\n\n"
     "Here is your free guide, The Deep Sleep Method:\n{link}\n\n"
@@ -32,7 +32,7 @@ DM_TEXT = os.environ.get("DM_TEXT", "").strip() or (
 )
 DRY_RUN = os.environ.get("DRY_RUN", "") == "1"
 STATE_FILE = "state.json"
-MAX_POSTS = int(os.environ.get("MAX_POSTS", "15"))
+MAX_POSTS = int(os.environ.get("MAX_POSTS") or "15")
 WINDOW = timedelta(days=7)  # Meta allows a private reply within 7 days of the comment
 
 
