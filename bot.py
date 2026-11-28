@@ -18,8 +18,11 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-API = "https://graph.instagram.com/" + os.environ.get("IG_API_VERSION", "v23.0")
 TOKEN = os.environ["IG_TOKEN"].strip()
+VERSION = os.environ.get("IG_API_VERSION", "v23.0")
+# Instagram Login tokens start with "IG"; Facebook Page tokens (Page route) start with "EA".
+PAGE_ROUTE = not TOKEN.startswith("IG")
+API = ("https://graph.facebook.com/" if PAGE_ROUTE else "https://graph.instagram.com/") + VERSION
 GUIDE_URL = os.environ.get("GUIDE_URL", "").strip() or "https://mylife.coach/deep-sleep-guide"
 KEYWORDS = [k.strip().lower() for k in os.environ.get("KEYWORDS", "SLEEP").split(",") if k.strip()]
 DM_TEXT = os.environ.get("DM_TEXT", "").strip() or (
@@ -94,18 +97,26 @@ def save_state(state):
 def main():
     if not GUIDE_URL:
         sys.exit("GUIDE_URL is not set")
-    me = call("GET", "me", {"fields": "user_id,username"})
-    my_id = str(me.get("user_id") or me.get("id"))
-    print(f"Account: @{me.get('username')}  keywords: {KEYWORDS}")
+    if PAGE_ROUTE:
+        page = call("GET", "me", {"fields": "id,name,instagram_business_account{id,username}"})
+        ig = page.get("instagram_business_account") or {}
+        if not ig:
+            sys.exit(f"Page {page.get('name')} has no Instagram account linked")
+        my_id, sender_id, username = str(ig["id"]), str(page["id"]), ig.get("username")
+    else:
+        me = call("GET", "me", {"fields": "user_id,username"})
+        my_id = str(me.get("user_id") or me.get("id"))
+        sender_id, username = my_id, me.get("username")
+    print(f"Account: @{username}  route: {'page' if PAGE_ROUTE else 'instagram'}  keywords: {KEYWORDS}")
 
     state = load_state()
     now = datetime.now(timezone.utc)
     sent = 0
     errors = 0
 
-    media = call("GET", "me/media", {"fields": "id,timestamp", "limit": MAX_POSTS}).get("data", [])
+    media = call("GET", f"{my_id}/media", {"fields": "id,timestamp", "limit": MAX_POSTS}).get("data", [])
     for m in media:
-        comments = paged(f"{m['id']}/comments", {"fields": "id,text,timestamp,from", "limit": 50})
+        comments = paged(f"{m['id']}/comments", {"fields": "id,text,timestamp,from{id,username}", "limit": 50})
         for c in comments:
             cid = c["id"]
             if cid in state["replied"]:
@@ -122,7 +133,7 @@ def main():
                 print(f"[dry run] would DM @{who} for comment {cid}")
                 continue
             try:
-                call("POST", f"{my_id}/messages", body={
+                call("POST", f"{sender_id}/messages", body={
                     "recipient": {"comment_id": cid},
                     "message": {"text": text},
                 })
